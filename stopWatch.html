@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Stopwatch — Start / Stop / Reset / Lap</title>
+  <style>
+    :root{--bg:#0f172a;--card:#0b1220;--accent:#10b981;--muted:#94a3b8}
+    *{box-sizing:border-box;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial}
+    body{margin:0;min-height:100vh;background:linear-gradient(180deg,#071027 0%,#081428 60%);display:flex;align-items:center;justify-content:center;padding:24px;color:white}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border:1px solid rgba(255,255,255,0.04);width:420px;max-width:100%;padding:20px;border-radius:12px;box-shadow:0 6px 24px rgba(2,6,23,0.6)}
+    h1{margin:0 0 12px;font-size:20px;font-weight:600}
+    .display{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, 'Roboto Mono', monospace;font-size:48px;text-align:center;padding:12px 8px;border-radius:8px;background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.00));border:1px solid rgba(255,255,255,0.03)}
+    .controls{display:flex;gap:8px;margin-top:14px}
+    button{flex:1;padding:10px 12px;border-radius:8px;border:0;font-weight:600;cursor:pointer}
+    .btn-start{background:linear-gradient(90deg,var(--accent),#059669);color:#02110a}
+    .btn-stop{background:#ef4444;color:white}
+    .btn-reset{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+    .btn-lap{background:#2563eb;color:white}
+    .laps{margin-top:14px;max-height:160px;overflow:auto;padding-right:6px}
+    .lap{display:flex;justify-content:space-between;padding:8px 10px;border-radius:6px;margin-bottom:8px;background:rgba(255,255,255,0.02);font-size:14px}
+    .small{font-size:12px;color:var(--muted)}
+    .help{margin-top:10px;font-size:12px;color:var(--muted);text-align:center}
+    @media (max-width:480px){.display{font-size:40px}}
+  </style>
+</head>
+<body>
+  <div class="card" role="region" aria-label="Stopwatch">
+    <h1>Stopwatch</h1>
+    <div id="time" class="display" aria-live="polite">00:00:00.000</div>
+
+    <div class="controls" role="group" aria-label="Stopwatch controls">
+      <button id="startBtn" class="btn-start">Start</button>
+      <button id="stopBtn" class="btn-stop" disabled>Stop</button>
+      <button id="lapBtn" class="btn-lap" disabled>Lap</button>
+      <button id="resetBtn" class="btn-reset" disabled>Reset</button>
+    </div>
+
+    <div class="laps" id="laps" aria-live="polite"></div>
+  </div>
+
+  <script>
+    
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const lapBtn = document.getElementById('lapBtn');
+    const timeDisplay = document.getElementById('time');
+    const lapsContainer = document.getElementById('laps');
+
+    let running = false;
+    let startTime = 0;     
+    let elapsed = 0;       
+    let rafId = null;
+    let lapCounter = 0;
+
+    function format(ms){
+      const totalMs = Math.floor(ms);
+      const milliseconds = totalMs % 1000;
+      const totalSeconds = Math.floor(totalMs / 1000);
+      const seconds = totalSeconds % 60;
+      const minutes = Math.floor(totalSeconds / 60) % 60;
+      const hours = Math.floor(totalSeconds / 3600);
+      return `${String(hours).padStart(2,'0')}:${String(minutes).padStart(2,'0')}:${String(seconds).padStart(2,'0')}.${String(milliseconds).padStart(3,'0')}`;
+    }
+
+    function update(){
+      const now = performance.now();
+      const currentElapsed = elapsed + (now - startTime);
+      timeDisplay.textContent = format(currentElapsed);
+      rafId = requestAnimationFrame(update);
+    }
+
+    function start(){
+      if (running) return;
+      running = true;
+      startTime = performance.now();
+      rafId = requestAnimationFrame(update);
+      startBtn.textContent = 'Resume';
+      startBtn.disabled = true;
+      stopBtn.disabled = false;
+      lapBtn.disabled = false;
+      resetBtn.disabled = true;
+    }
+
+    function stop(){
+      if (!running) return;
+      running = false;
+      const now = performance.now();
+      elapsed += (now - startTime);
+      cancelAnimationFrame(rafId);
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+      lapBtn.disabled = true;
+      resetBtn.disabled = false;
+    }
+
+    function reset(){
+      running = false;
+      startTime = 0;
+      elapsed = 0;
+      lapCounter = 0;
+      timeDisplay.textContent = '00:00:00.000';
+      lapsContainer.innerHTML = '';
+      startBtn.textContent = 'Start';
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+      lapBtn.disabled = true;
+      resetBtn.disabled = true;
+      if (rafId) cancelAnimationFrame(rafId);
+    }
+
+    function lap(){
+      const now = performance.now();
+      const currentElapsed = running ? (elapsed + (now - startTime)) : elapsed;
+      lapCounter += 1;
+      const div = document.createElement('div');
+      div.className = 'lap';
+      div.innerHTML = `<div>Lap ${lapCounter}</div><div><strong>${format(currentElapsed)}</strong></div>`;
+      
+      lapsContainer.insertBefore(div, lapsContainer.firstChild);
+    }
+
+    
+    startBtn.addEventListener('click', () => {
+      start();
+    });
+    stopBtn.addEventListener('click', () => {
+      stop();
+    });
+    resetBtn.addEventListener('click', () => {
+      reset();
+    });
+    lapBtn.addEventListener('click', () => {
+      lap();
+    });
+
+   
+    window.addEventListener('keydown', (e) => {
+      if (e.key.toLowerCase() === 's') start();
+      if (e.key.toLowerCase() === 't') stop();
+      if (e.key.toLowerCase() === 'l') lap();
+      if (e.key.toLowerCase() === 'r') reset();
+    });
+
+    
+    reset();
+  </script>
+</body>
+</html>
